@@ -53,7 +53,8 @@ app.post("/api/vip/checkout", requireUser, async (req, res) => {
   try {
     const accessToken = requiredEnv("MP_ACCESS_TOKEN");
     const uid = req.user.uid;
-    const email = req.user.email;
+    const accountEmail = req.user.email;
+    const email = process.env.MP_TEST_PAYER_EMAIL || accountEmail;
     if (!email) return res.status(400).json({ message: "A conta precisa ter um e-mail válido." });
 
     const ref = db.doc("usuarios/" + uid + "/privado/assinatura");
