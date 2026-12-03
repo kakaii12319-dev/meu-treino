@@ -22,6 +22,17 @@ try {
 }
 const db = firebaseReady ? admin.firestore() : null;
 const SITE_URL = process.env.SITE_URL || "https://meu-treino-do6i.onrender.com";
+app.use((req, res, next) => {
+  const origin = req.get("origin");
+  if (origin === SITE_URL) {
+    res.set("Access-Control-Allow-Origin", SITE_URL);
+    res.set("Vary", "Origin");
+    res.set("Access-Control-Allow-Headers", "Authorization, Content-Type");
+    res.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  }
+  if (req.method === "OPTIONS") return origin === SITE_URL ? res.sendStatus(204) : res.sendStatus(403);
+  return next();
+});
 
 async function requireUser(req, res, next) {
   try {
