@@ -119,30 +119,65 @@ function validWebhookSignature(req, dataId, secret) {
 
 app.post("/api/mercadopago/webhook", async (req, res) => {
   try {
+    if (!firebaseReady) return res.sendStatus(503);
     const accessToken = requiredEnv("MP_ACCESS_TOKEN");
     const webhookSecret = requiredEnv("MP_WEBHOOK_SECRET");
     const dataId = req.query["data.id"] || (req.body && req.body.data && req.body.data.id);
-    if (!validWebhookSignature(req, dataId, webhookSecret)) return res.status(401).send("Invalid signature");
+    const eventType = String(req.query.type || (req.body && req.body.type) || "");
 
-    const lookup = await fetch("https://api.mercadopago.com/preapproval/" + encodeURIComponent(String(dataId)), {
-      headers: { Authorization: "Bearer " + accessToken }
-    });
+    if (!validWebhookSignature(req, dataId, webhookSecret)) {
+      return res.status(401).send("Invalid signature");
+    }
+
+    let subscriptionId = null;
+    let invoice = null;
+
+    if (eventType === "subscription_preapproval") {
+      subscriptionId = String(dataId);
+    } else if (eventType === "subscription_authorized_payment") {
+      const invoiceResponse = await fetch(
+        "https://api.mercadopago.com/authorized_payments/" + encodeURIComponent(String(dataId)),
+        { headers: { Authorization: "Bearer " + accessToken } }
+      );
+      invoice = await invoiceResponse.json();
+      if (!invoiceResponse.ok) return res.sendStatus(502);
+      subscriptionId = String(invoice.preapproval_id || "");
+      if (!subscriptionId) return res.sendStatus(200);
+    } else {
+      // Outros tópicos não fazem parte do fluxo de assinatura deste aplicativo.
+      return res.sendStatus(200);
+    }
+
+    const lookup = await fetch(
+      "https://api.mercadopago.com/preapproval/" + encodeURIComponent(subscriptionId),
+      { headers: { Authorization: "Bearer " + accessToken } }
+    );
     const subscription = await lookup.json();
     if (!lookup.ok) return res.sendStatus(502);
 
     const uid = String(subscription.external_reference || "");
     if (!uid || !/^[A-Za-z0-9_-]{10,128}$/.test(uid)) return res.sendStatus(200);
+
     const ref = db.doc("usuarios/" + uid + "/privado/assinatura");
     const current = await ref.get();
-    if (!current.exists || current.data().providerSubscriptionId !== String(subscription.id)) return res.sendStatus(200);
+    if (!current.exists || current.data().providerSubscriptionId !== String(subscription.id)) {
+      return res.sendStatus(200);
+    }
 
     const status = String(subscription.status || "unknown").toLowerCase();
-    await ref.set({
+    const update = {
       status,
       active: status === "authorized",
       nextPaymentDate: subscription.next_payment_date || null,
       updatedAt: admin.firestore.FieldValue.serverTimestamp()
-    }, { merge: true });
+    };
+
+    if (invoice) {
+      update.lastAuthorizedPaymentId = String(invoice.id || dataId);
+      update.lastAuthorizedPaymentStatus = String(invoice.status || "unknown").toLowerCase();
+    }
+
+    await ref.set(update, { merge: true });
     return res.sendStatus(200);
   } catch (error) {
     console.error("Mercado Pago webhook error:", error.message);
