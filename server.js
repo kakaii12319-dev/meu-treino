@@ -81,7 +81,14 @@ app.post("/api/vip/checkout", requireUser, async (req, res) => {
     });
     const subscription = await response.json();
     if (!response.ok || !subscription.init_point || !subscription.id) {
-      console.error("Mercado Pago subscription creation failed:", response.status);
+      const mpErrorDetails = {
+        error: subscription.error,
+        message: subscription.message,
+        cause: Array.isArray(subscription.cause)
+          ? subscription.cause.map((item) => ({ code: item.code, description: item.description }))
+          : undefined
+      };
+      console.error("Mercado Pago subscription creation failed:", response.status, JSON.stringify(mpErrorDetails));
       return res.status(502).json({ message: "Não foi possível iniciar o checkout." });
     }
 
