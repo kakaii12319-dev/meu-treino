@@ -75,6 +75,7 @@ app.post("/api/vip/checkout", requireUser, async (req, res) => {
         payer_email: email,
         auto_recurring: { frequency: 1, frequency_type: "months", transaction_amount: 9.90, currency_id: "BRL" },
         back_url: SITE_URL,
+        notification_url: "https://meu-treino-api-2e1k.onrender.com/api/mercadopago/webhook",
         status: "pending"
       })
     });
