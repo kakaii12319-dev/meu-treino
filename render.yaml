@@ -1,6 +1,7 @@
 services:
   - type: web
     name: meu-treino
-    runtime: static
-    buildCommand: ""
-    staticPublishPath: .
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
